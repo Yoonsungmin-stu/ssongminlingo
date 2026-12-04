@@ -8,6 +8,18 @@
 - 모바일 우선, 드래그 없이 전부 **탭**으로 조작
 - 저장: 기본은 **localStorage**(로그인 없음). `js/firebaseConfig.js`를 채우면 **Firebase**(이름+생년월일 로그인, 기기 간 동기화, 리더보드)가 켜집니다.
 
+## 현재 진행 상태
+
+- **문제 콘텐츠: 비어 있음.** "1주 집중 복습" 문제를 새로 넣기 위해 예전 문제를 모두 정리했습니다. 앱 엔진·기능은 그대로입니다.
+- `js/curriculum.js`에는 새 문제가 들어갈 챕터 하나만 있습니다: `WK` · 🔥 1주 집중 복습 (하루 100문제), `status: 'locked'`, 소단원 0개. 홈에는 "아직 문제가 없어요"가 보입니다.
+- `data/lessons/`는 비어 있습니다 (`.gitkeep`만 있음).
+- 예전 샘플 소단원(`ch1-1`: SELECT와 WHERE, 문제 10개)은 git 태그 `backup-before-reset`에 남아 있습니다. 되살리려면:
+  ```powershell
+  git checkout backup-before-reset -- data/lessons
+  ```
+  (그 뒤 `curriculum.js`에 소단원 항목을 다시 넣어야 홈에 보입니다)
+- 사용자 기록(XP, 스트릭, 최고 점수)은 그대로 둡니다. 커리큘럼에 없는 단원을 가리키는 **오답노트·이어 풀기 기록은 앱을 열 때 자동으로 정리**되고, 통계의 "완료한 소단원"은 지금 커리큘럼에 있는 단원만 셉니다.
+
 ---
 
 ## 1. 로컬에서 실행
@@ -41,7 +53,7 @@ python -m http.server 8000
 크롬으로 배포 주소를 연 뒤 **⋮ 메뉴 → 홈 화면에 추가(앱 설치)**. 한 번 열어 두면 비행기 모드에서도 실행됩니다.
 
 ### 업데이트를 배포할 때
-`service-worker.js` 맨 위의 `CACHE = 'a-lingo-v2'` 숫자를 올려 주세요. 서비스 워커는 네트워크 우선이라 온라인이면 최신 파일을 받지만, 버전을 올려야 오프라인 캐시도 깔끔하게 교체됩니다.
+`service-worker.js` 맨 위의 `CACHE = 'a-lingo-v3'` 숫자를 올려 주세요. 서비스 워커는 네트워크 우선이라 온라인이면 최신 파일을 받지만, 버전을 올려야 오프라인 캐시도 깔끔하게 교체됩니다.
 
 ---
 
@@ -53,7 +65,7 @@ manifest.json           PWA 정보 (이름, 아이콘, 색)
 service-worker.js       오프라인 캐시 (ASSETS 목록)
 css/style.css
 js/app.js               해시 라우팅과 화면: #/home #/lesson/ID #/wrong #/review/ID #/stats #/leaderboard #/login
-js/curriculum.js        챕터 → 소단원 목록 (status: "ready" | "locked")
+js/curriculum.js        챕터 → 소단원 목록 (현재 WK 챕터 하나, 소단원 0개)
 js/lessonEngine.js      문제 유형별 렌더링 + 채점
 js/lessonRunner.js      레슨 진행 (진행 바, 피드백, 오답 재출제, 이어 풀기 저장)
 js/codePractice.js      SQL 작성 문제 실행·채점 (sql.js)
@@ -62,7 +74,7 @@ js/state.js             진행상황 저장 (localStorage), XP·스트릭·오�
 js/sync.js              (선택) Firebase 동기화·로그인·리더보드
 js/firebaseConfig.js    Firebase 설정 (PASTE_ 자리표시자)
 js/ui.js                공통 UI 도우미 (코드 하이라이트, 표, 요약 노트 블록)
-data/lessons/ch1-1.js   샘플 소단원 (요약 노트 3쪽 + 문제 10개, 모든 유형)
+data/lessons/           소단원 문제 파일 (현재 비어 있음)
 vendor/sql-wasm.js      sql.js 1.17.0 (CDN 없이 동작)
 vendor/sql-wasm.wasm
 icons/                  앱 아이콘 192·512
@@ -87,9 +99,30 @@ icons/                  앱 아이콘 192·512
 
 ## 5. 새 소단원 추가하기
 
-1. `data/lessons/ch{챕터}-{소단원}.js` 파일을 만듭니다 (`ch1-1.js`를 복사해서 시작하면 편합니다).
-2. `js/curriculum.js`에서 해당 소단원의 `status`를 `'ready'`로 바꿉니다 (없으면 항목 추가).
-3. (권장) `service-worker.js`의 `ASSETS`에 파일 경로를 추가하고 `CACHE` 버전을 올립니다.
+1. `data/lessons/{소단원 id}.js` 파일을 만듭니다 (예: `chWK-1.js`). 예전 샘플을 참고하려면:
+   ```powershell
+   git restore --source=backup-before-reset data/lessons/ch1-1.js
+   ```
+   ```powershell
+   Move-Item data/lessons/ch1-1.js data/lessons/chWK-1.js
+   ```
+   (파일 안의 `id: 'ch1-1'`도 `'chWK-1'`로 바꾸세요)
+2. `js/curriculum.js`의 `WK` 챕터 `units`에 소단원을 추가합니다. 파일 이름과 `id`가 같아야 합니다.
+   ```js
+   {
+     id: 'WK', hideId: true, title: '1주 집중 복습 (하루 100문제)', icon: '🔥',
+     status: 'ready',                       // ← 문제를 넣었으면 'ready'로!
+     units: [
+       { id: 'chWK-1', title: '1일차', status: 'ready' },
+       { id: 'chWK-2', title: '2일차', status: 'locked' },   // 아직 준비 중
+     ],
+   }
+   ```
+   - 챕터 `status: 'locked'`이면 안의 소단원도 **전부 "준비 중"**으로 보입니다. 문제를 넣었으면 챕터도 `'ready'`로 바꾸세요.
+   - `hideId: true`면 홈의 챕터 머리에 "CHAPTER WK" 대신 `icon`만 보입니다. 챕터 `id`는 숫자(`1`)나 문자(`'WK'`) 모두 됩니다.
+3. `service-worker.js`의 `ASSETS`에 `'data/lessons/chWK-1.js'`를 추가하고 `CACHE` 버전을 올립니다. (없는 파일을 적으면 오프라인 설치가 실패하니 실제 있는 파일만)
+
+> 소단원 id나 문제 `id`를 나중에 바꾸면 그 단원의 오답노트·이어 풀기 기록은 자동으로 정리됩니다.
 
 ### 소단원 파일 형식
 

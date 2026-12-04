@@ -1,5 +1,5 @@
 // 화면 라우팅 (해시 기반): #/home, #/lesson/ID, #/wrong, #/review/ID, #/stats, #/leaderboard, #/login
-import { curriculum, findUnit, chapterOf, loadLesson } from './curriculum.js';
+import { curriculum, findUnit, chapterOf, chapterLabel, loadLesson } from './curriculum.js';
 import * as S from './state.js';
 import { esc, inline, renderBlocks, toast } from './ui.js';
 import { runLesson } from './lessonRunner.js';
@@ -9,7 +9,22 @@ import * as Sync from './sync.js';
 export const APP_NAME = 'A를 가져가야';
 const XP_PER_CORRECT = 10;
 const CHAPTER_COLORS = ['#58cc02', '#1cb0f6', '#ce82ff', '#ff9600', '#ff4b4b', '#2b70c9'];
-const chColor = (ch) => CHAPTER_COLORS[(ch.id - 1) % CHAPTER_COLORS.length];
+const chColor = (ch) => CHAPTER_COLORS[Math.max(0, curriculum.indexOf(ch)) % CHAPTER_COLORS.length];
+// 챕터가 "locked"면 안의 소단원도 모두 준비 중으로 취급
+const unitStatus = (ch, u) => (ch.status === 'locked' ? 'locked' : u.status);
+
+/** 커리큘럼에 없는 단원을 가리키는 오답·이어 풀기 기록을 정리한다. (XP·스트릭·최고 점수 기록은 그대로) */
+function pruneOrphans() {
+  const st = S.getState();
+  let changed = false;
+  for (const [key, w] of Object.entries(st.wrong)) {
+    if (!findUnit(w.lessonId)) { delete st.wrong[key]; changed = true; }
+  }
+  for (const id of Object.keys(st.progress)) {
+    if (!findUnit(id)) { delete st.progress[id]; changed = true; }
+  }
+  if (changed) S.save();
+}
 
 const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
@@ -85,22 +100,29 @@ function goalStrip() {
 }
 
 // ---------- 홈 (스킬트리) ----------
+function emptyChapter() {
+  return `<div class="empty chapter-empty"><span class="big">📭</span><b>아직 문제가 없어요</b><br>새 문제가 추가되면 여기에 나타나요.</div>`;
+}
+
 function home() {
   const st = S.getState();
   let currentMarked = false;
   let html = `<div class="screen home">${topBar()}${goalStrip()}`;
+  if (!curriculum.length) html += emptyChapter();
   for (const ch of curriculum) {
-    const ready = ch.units.filter((u) => u.status === 'ready');
+    const ready = ch.units.filter((u) => unitStatus(ch, u) === 'ready');
     const done = ready.filter((u) => st.lessons[u.id]).length;
+    const head = ch.hideId ? (ch.icon ? `<span style="font-size:1.4rem">${esc(ch.icon)}</span>` : '') : `CHAPTER ${esc(ch.id)}`;
     html += `<section class="chapter" style="--c:${chColor(ch)}">
-      <div class="chapter-head"><div class="ch-num">CHAPTER ${ch.id}</div><div class="ch-title">${esc(ch.title)}</div>
+      <div class="chapter-head">${head ? `<div class="ch-num">${head}</div>` : ''}<div class="ch-title">${esc(ch.title)}</div>
       <div class="ch-sub">${ready.length ? `${done}/${ready.length} 완료` : '준비 중'}${ready.length < ch.units.length && ready.length ? ` · 준비 중 ${ch.units.length - ready.length}` : ''}</div></div>
       <div class="path">`;
+    if (!ch.units.length) html += emptyChapter();
     ch.units.forEach((u, i) => {
       const x = Math.round(Math.sin(i * 1.3) * 64);
       const result = st.lessons[u.id];
       const prog = st.progress[u.id];
-      if (u.status !== 'ready') {
+      if (unitStatus(ch, u) !== 'ready') {
         html += `<button class="node locked" data-locked="${esc(u.title)}" style="--x:${x}px"><span class="node-btn">🔒</span><span class="node-label">${esc(u.title)}</span><span class="node-sub">준비 중</span></button>`;
         return;
       }
@@ -143,7 +165,7 @@ async function lessonIntro(id, alive) {
       <button class="icon-btn" data-act="back" aria-label="뒤로">✕</button>
       <div class="intro-hero">
         <div class="emoji">${lesson.emoji || '📘'}</div>
-        <div class="chap">${unit.chapter.id}장 · ${esc(unit.chapter.title)}</div>
+        <div class="chap">${esc(chapterLabel(unit.chapter))}</div>
         <h1>${esc(lesson.title || unit.title)}</h1>
         <div class="intro-meta">
           <span class="tag blue">문제 ${lesson.questions.length}개</span>
@@ -245,7 +267,7 @@ function wrongGroups() {
   const groups = new Map();
   for (const [key, w] of Object.entries(st.wrong)) {
     const ch = chapterOf(w.lessonId);
-    const gid = ch ? ch.id : 0;
+    const gid = ch ? curriculum.indexOf(ch) : curriculum.length; // 커리큘럼 순서, 없는 단원은 맨 뒤
     if (!groups.has(gid)) groups.set(gid, { ch, items: [] });
     groups.get(gid).items.push({ key, ...w });
   }
@@ -261,9 +283,8 @@ function wrongNotes() {
   } else {
     html += `<button class="btn primary" data-review="all">오답 ${total}개 모두 다시 풀기</button><div style="height:18px"></div>`;
     for (const g of groups) {
-      const title = g.ch ? `${g.ch.id}장 · ${g.ch.title}` : '기타';
-      html += `<section class="wrong-group"><div class="wg-head"><h2>${esc(title)} <span class="muted">${g.items.length}</span></h2>
-        <button class="btn small" data-review="${g.ch ? g.ch.id : 'all'}">다시 풀기</button></div>`;
+      html += `<section class="wrong-group"><div class="wg-head"><h2>${esc(chapterLabel(g.ch))} <span class="muted">${g.items.length}</span></h2>
+        <button class="btn small" data-review="${esc(g.ch ? g.ch.id : 'all')}">다시 풀기</button></div>`;
       g.items.sort((a, b) => b.addedAt - a.addedAt);
       for (const w of g.items) {
         const unit = findUnit(w.lessonId);
@@ -311,7 +332,7 @@ function stats() {
   const t = S.todayXp();
   const pct = Math.min(100, Math.round((t / st.dailyGoal) * 100));
   const goalDays = Object.values(st.xpByDay).filter((v) => v >= st.dailyGoal).length;
-  const lessonsDone = Object.keys(st.lessons).length;
+  const lessonsDone = Object.keys(st.lessons).filter((id) => findUnit(id)).length; // 지금 커리큘럼에 있는 단원만
   const wrongN = Object.keys(st.wrong).length;
   app.innerHTML = `<div class="screen">${topBar()}<h1 class="screen-title">📊 통계</h1>
     <div class="stat-grid">
@@ -464,7 +485,9 @@ function loginScreen() {
 
 // ---------- 시작 ----------
 S.onSave((_, meta) => {
-  if (meta.remote && !location.hash.startsWith('#/lesson') && !location.hash.startsWith('#/review')) route();
+  if (!meta.remote) return;
+  pruneOrphans(); // 다른 기기에서 받은 기록에도 지워진 단원이 있을 수 있음
+  if (!location.hash.startsWith('#/lesson') && !location.hash.startsWith('#/review')) route();
 });
 window.addEventListener('hashchange', route);
 
@@ -472,6 +495,7 @@ const st0 = S.getState();
 if (Sync.firebaseEnabled && !st0.profile && !st0.skipLogin && !location.hash.startsWith('#/login')) {
   location.replace('#/login');
 }
+pruneOrphans();
 route();
 Sync.init();
 

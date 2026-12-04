@@ -1,44 +1,36 @@
-// 챕터 → 소단원 목록. status: "ready"(문제 있음) | "locked"(준비 중)
-// 소단원 id는 data/lessons/{id}.js 파일 이름과 같아야 한다.
+// 챕터 → 소단원 목록.
+// 챕터: { id, title, hideId?, icon?, status?: "ready" | "locked", units: [...] }
+//   hideId: true면 홈에서 "CHAPTER {id}" 대신 아이콘만 보여 준다. id는 숫자·문자 모두 가능.
+// 소단원: { id, title, status: "ready"(문제 있음) | "locked"(준비 중) }
+//   소단원 id는 data/lessons/{id}.js 파일 이름과 같아야 한다.
 export const curriculum = [
   {
-    id: 1,
-    title: 'SQL 기초',
-    units: [
-      { id: 'ch1-1', title: 'SELECT와 WHERE', status: 'ready' },
-      { id: 'ch1-2', title: '집계 함수와 GROUP BY', status: 'locked' },
-      { id: 'ch1-3', title: 'HAVING과 서브쿼리', status: 'locked' },
-    ],
-  },
-  {
-    id: 2,
-    title: '조인과 집합 연산',
-    units: [
-      { id: 'ch2-1', title: '내부 조인', status: 'locked' },
-      { id: 'ch2-2', title: '외부 조인', status: 'locked' },
-      { id: 'ch2-3', title: 'UNION · INTERSECT', status: 'locked' },
-    ],
-  },
-  {
-    id: 3,
-    title: '관계 데이터 모델',
-    units: [
-      { id: 'ch3-1', title: '릴레이션과 키', status: 'locked' },
-      { id: 'ch3-2', title: '무결성 제약조건', status: 'locked' },
-    ],
+    id: 'WK',
+    hideId: true,
+    title: '1주 집중 복습 (하루 100문제)',
+    icon: '🔥',
+    status: 'locked',
+    units: [],
   },
 ];
 
 export function findUnit(id) {
   for (const ch of curriculum) {
     const u = ch.units.find((x) => x.id === id);
-    if (u) return { ...u, chapter: ch };
+    if (u) return { ...u, status: ch.status === 'locked' ? 'locked' : u.status, chapter: ch };
   }
   return null;
 }
 
 export function chapterOf(lessonId) {
   return curriculum.find((ch) => ch.units.some((u) => u.id === lessonId)) || null;
+}
+
+/** 화면에 보일 챕터 이름: "1장 · SQL 기초" 또는 (hideId) "🔥 1주 집중 복습" */
+export function chapterLabel(ch) {
+  if (!ch) return '기타';
+  if (ch.hideId) return `${ch.icon ? ch.icon + ' ' : ''}${ch.title}`;
+  return typeof ch.id === 'number' ? `${ch.id}장 · ${ch.title}` : `${ch.id} · ${ch.title}`;
 }
 
 const cache = new Map();

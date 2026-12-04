@@ -1,7 +1,7 @@
 // 오프라인 지원. 앱 파일을 바꿔 배포할 때는 CACHE 버전을 올리세요.
 // 새 소단원(data/lessons/*.js)을 추가하면 아래 ASSETS에도 넣어 두면 첫 방문 때 함께 저장됩니다.
 // (빠뜨려도 한 번 열어 본 파일은 자동으로 캐시됩니다)
-const CACHE = 'a-lingo-v2';
+const CACHE = 'a-lingo-v3'; // v3: 예전 문제(ch1-1) 캐시 정리
 const ASSETS = [
   './',
   'index.html',
@@ -21,7 +21,8 @@ const ASSETS = [
   'vendor/sql-wasm.wasm',
   'icons/icon-192.png',
   'icons/icon-512.png',
-  'data/lessons/ch1-1.js',
+  // 문제 파일: 새 소단원을 추가하면 여기에 'data/lessons/{id}.js'를 넣으세요.
+  // (없는 파일을 넣으면 설치가 실패하니 실제 파일만 적을 것)
 ];
 
 self.addEventListener('install', (e) => {
