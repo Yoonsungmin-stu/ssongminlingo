@@ -355,7 +355,7 @@ function wrongNotes(sid) {
         const unit = findUnit(w.lessonId);
         html += `<div class="wrong-item"><div class="wi-meta"><span>${esc(TYPE_LABEL[w.type] || w.type)}</span><span>${esc(unit ? unit.title : w.lessonId)}</span>
           ${w.concept ? `<span>#${esc(w.concept)}</span>` : ''}<span class="cnt">✕${w.count}</span></div>
-          <div class="wi-prompt">${esc(w.prompt)}</div></div>`;
+          <div class="wi-prompt">${inline(w.prompt)}</div></div>`;
       }
       html += `</section>`;
     }

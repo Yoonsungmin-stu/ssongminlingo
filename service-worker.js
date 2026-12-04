@@ -1,7 +1,7 @@
 // 오프라인 지원. 앱 파일을 바꿔 배포할 때는 CACHE 버전을 올리세요.
 // 새 소단원(data/lessons/*.js)을 추가하면 아래 ASSETS에도 넣어 두면 첫 방문 때 함께 저장됩니다.
 // (빠뜨려도 한 번 열어 본 파일은 자동으로 캐시됩니다)
-const CACHE = 'a-lingo-v6'; // v6: 과목 선택 구조
+const CACHE = 'a-lingo-v7'; // v7: 인공지능 입문 기말 암기 문제
 const ASSETS = [
   './',
   'index.html',
@@ -30,6 +30,21 @@ const ASSETS = [
   'data/lessons/chWK-5.js',
   'data/lessons/chWK-6.js',
   'data/lessons/chWK-7.js',
+  'data/lessons/chAI-1.js',
+  'data/lessons/chAI-2.js',
+  'data/lessons/chAI-3.js',
+  'data/lessons/chAI-4.js',
+  'data/lessons/chAI-5.js',
+  'data/lessons/chAI-6.js',
+  'data/lessons/chAI-7.js',
+  'data/lessons/chAI-8.js',
+  'data/lessons/chAI-R1.js',
+  'data/lessons/chAI-R2.js',
+  'data/lessons/chAI-R3.js',
+  'data/lessons/chAI-R4.js',
+  'data/lessons/chAI-M1.js',
+  'data/lessons/chAI-M2.js',
+  'data/lessons/chAI-M3.js',
 ];
 
 self.addEventListener('install', (e) => {

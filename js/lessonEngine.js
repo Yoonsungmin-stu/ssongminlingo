@@ -94,8 +94,9 @@ function tfQ(q, el, ctx) {
 }
 
 // ---------- fill ----------
-export function normalizeAnswer(s, ignoreCase) {
+export function normalizeAnswer(s, ignoreCase, ignoreSpaces = false) {
   let v = String(s ?? '').trim().replace(/\s+/g, ' ').replace(/\s*([(),;=<>])\s*/g, '$1').replace(/;+$/, '');
+  if (ignoreSpaces) v = v.replace(/\s+/g, ''); // 한국어 답: "탐색 및 전처리" = "탐색및전처리"
   if (ignoreCase) v = v.toLowerCase();
   return v;
 }
@@ -146,7 +147,7 @@ function fillQ(q, el, ctx) {
     async check() {
       let all = true;
       inputs.forEach((x, i) => {
-        const ok = (acc[i] || []).some((a) => normalizeAnswer(a, ignoreCase) === normalizeAnswer(x.value, ignoreCase));
+        const ok = (acc[i] || []).some((a) => normalizeAnswer(a, ignoreCase, q.ignoreSpaces) === normalizeAnswer(x.value, ignoreCase, q.ignoreSpaces));
         x.classList.add(ok ? 'right' : 'wrong');
         all = all && ok;
       });

@@ -26,11 +26,12 @@ const AI_TOPICS = [
   '신경망 종류',
   '코드 읽기 (Keras)',
 ];
+// 문제 파일: data/lessons/chAI-*.js (tools/ai_gen/build.py가 생성)
 function aiUnits() {
   return [
-    ...AI_TOPICS.map((t, i) => ({ id: `AI.${i + 1}`, title: `${i + 1}. ${t}`, status: 'locked' })),
-    ...[1, 2, 3, 4].map((k) => ({ id: `AI.R${k}`, title: `섞어서 복습 ${k}`, status: 'locked' })),
-    ...[1, 2, 3].map((k) => ({ id: `AI.M${k}`, title: `기말 모의고사 ${k}`, status: 'locked' })),
+    ...AI_TOPICS.map((t, i) => ({ id: `AI.${i + 1}`, title: `${i + 1}. ${t}`, status: 'ready' })),
+    ...[[1, 2], [3, 4], [5, 6], [7, 8]].map(([a, b], k) => ({ id: `AI.R${k + 1}`, title: `섞어서 복습 ${k + 1} (${a}·${b})`, status: 'ready' })),
+    ...[1, 2, 3].map((k) => ({ id: `AI.M${k}`, title: `기말 모의고사 ${k}`, status: 'ready' })),
   ];
 }
 

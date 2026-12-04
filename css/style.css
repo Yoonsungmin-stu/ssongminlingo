@@ -188,6 +188,8 @@ pre code { background: none; padding: 0; }
 .rel th, .rel td { padding: 7px 10px; text-align: left; white-space: nowrap; border-bottom: 1px solid var(--gray); }
 .rel th { background: #f7f7f7; font-weight: 800; }
 .rel tr:last-child td { border-bottom: 0; }
+.rel.wrap td { white-space: normal; vertical-align: top; line-height: 1.45; }
+.rel.wrap td:first-child { font-weight: 800; min-width: 5.5em; }
 .null { color: var(--gray-d); font-style: italic; font-size: .85em; }
 
 /* ---------- 레슨 ---------- */

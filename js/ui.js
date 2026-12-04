@@ -62,10 +62,10 @@ function cell(v) {
   return v === null || v === undefined ? '<span class="null">NULL</span>' : esc(v);
 }
 
-/** { name?, headers, rows } → 릴레이션 표 */
+/** { name?, headers, rows, wrap? } → 릴레이션 표 (wrap: 긴 글을 줄바꿈하는 설명 표) */
 export function tableHtml(t) {
   const title = t.name || t.caption;
-  return `<div class="rel">${title ? `<div class="rel-name">${esc(title)}</div>` : ''}
+  return `<div class="rel${t.wrap ? ' wrap' : ''}">${title ? `<div class="rel-name">${esc(title)}</div>` : ''}
     <div class="rel-scroll"><table>
       <thead><tr>${(t.headers || []).map((x) => `<th>${esc(x)}</th>`).join('')}</tr></thead>
       <tbody>${(t.rows || []).map((r) => `<tr>${r.map((v) => `<td>${cell(v)}</td>`).join('')}</tr>`).join('')}</tbody>
