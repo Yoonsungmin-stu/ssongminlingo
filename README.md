@@ -10,15 +10,18 @@
 
 ## 현재 진행 상태
 
-- **문제 콘텐츠: 비어 있음.** "1주 집중 복습" 문제를 새로 넣기 위해 예전 문제를 모두 정리했습니다. 앱 엔진·기능은 그대로입니다.
-- `js/curriculum.js`에는 새 문제가 들어갈 챕터 하나만 있습니다: `WK` · 🔥 1주 집중 복습 (하루 100문제), `status: 'locked'`, 소단원 0개. 홈에는 "아직 문제가 없어요"가 보입니다.
-- `data/lessons/`는 비어 있습니다 (`.gitkeep`만 있음).
-- 예전 샘플 소단원(`ch1-1`: SELECT와 WHERE, 문제 10개)은 git 태그 `backup-before-reset`에 남아 있습니다. 되살리려면:
+- **🔥 1주 집중 복습: 700문제 (7일 × 100문제, 하루 = 25문제 × 4세트).** 홈의 WK 챕터에 소단원 28개(`WK.1-1` … `WK.7-4`)가 보입니다. 7일차는 모의고사(세트마다 시험 범위 순서).
+- 범위: 7장 SQL 1(161) · 7장 뷰(63) · 9장 정규화(119) · 10장 회복·병행(133) · 11장 보안(77) · NoSQL과 몽고DB(70) · 몽고DB 쉘 p4~14(77). 매일 모든 자료가 섞여 나옵니다.
+- 각 날짜 세트 1 시작 전에 **그날의 핵심 개념 노트 1쪽**이 나옵니다. 모든 해설에 교재 쪽 번호 `(p.N)`와 개념 id(`#S1-21` 등)가 붙어 있습니다.
+- 문제 원본은 `tools/week_gen/m1_sql1.py` … `m7_shell.py`(파이썬)이고, `data/lessons/chWK-*.js`는 **자동 생성 파일**입니다. 문제를 고치려면:
   ```powershell
-  git checkout backup-before-reset -- data/lessons
+  cd tools/week_gen
+  py verify.py m1_sql1 m2_view m3_norm m4_recovery m5_security m6_nosql m7_shell   # 자료별 검사 (SQL 정답 실행 포함)
+  py build.py                                                                       # 날짜·세트 배정 → data/lessons/chWK-1~7.js, REPORT.md
   ```
-  (그 뒤 `curriculum.js`에 소단원 항목을 다시 넣어야 홈에 보입니다)
-- 사용자 기록(XP, 스트릭, 최고 점수)은 그대로 둡니다. 커리큘럼에 없는 단원을 가리키는 **오답노트·이어 풀기 기록은 앱을 열 때 자동으로 정리**되고, 통계의 "완료한 소단원"은 지금 커리큘럼에 있는 단원만 셉니다.
+  그다음 `service-worker.js`의 `CACHE` 버전을 올리세요. 빌드 보고서는 `tools/week_gen/REPORT.md`.
+- 예전 샘플 소단원(`ch1-1`)은 git 태그 `backup-before-reset`에 남아 있습니다.
+- 사용자 기록(XP, 스트릭, 최고 점수)은 그대로 둡니다. 커리큘럼에 없는 단원을 가리키는 **오답노트·이어 풀기 기록은 앱을 열 때 자동으로 정리**됩니다.
 
 ---
 
@@ -53,7 +56,7 @@ python -m http.server 8000
 크롬으로 배포 주소를 연 뒤 **⋮ 메뉴 → 홈 화면에 추가(앱 설치)**. 한 번 열어 두면 비행기 모드에서도 실행됩니다.
 
 ### 업데이트를 배포할 때
-`service-worker.js` 맨 위의 `CACHE = 'a-lingo-v3'` 숫자를 올려 주세요. 서비스 워커는 네트워크 우선이라 온라인이면 최신 파일을 받지만, 버전을 올려야 오프라인 캐시도 깔끔하게 교체됩니다.
+`service-worker.js` 맨 위의 `CACHE = 'a-lingo-v4'` 숫자를 올려 주세요. 서비스 워커는 네트워크 우선이라 온라인이면 최신 파일을 받지만, 버전을 올려야 오프라인 캐시도 깔끔하게 교체됩니다.
 
 ---
 
@@ -65,7 +68,7 @@ manifest.json           PWA 정보 (이름, 아이콘, 색)
 service-worker.js       오프라인 캐시 (ASSETS 목록)
 css/style.css
 js/app.js               해시 라우팅과 화면: #/home #/lesson/ID #/wrong #/review/ID #/stats #/leaderboard #/login
-js/curriculum.js        챕터 → 소단원 목록 (현재 WK 챕터 하나, 소단원 0개)
+js/curriculum.js        챕터 → 소단원 목록 (WK 챕터: 7일 × 4세트 = 28개, file·set으로 하루 파일을 세트로 나눔)
 js/lessonEngine.js      문제 유형별 렌더링 + 채점
 js/lessonRunner.js      레슨 진행 (진행 바, 피드백, 오답 재출제, 이어 풀기 저장)
 js/codePractice.js      SQL 작성 문제 실행·채점 (sql.js)
@@ -74,7 +77,8 @@ js/state.js             진행상황 저장 (localStorage), XP·스트릭·오�
 js/sync.js              (선택) Firebase 동기화·로그인·리더보드
 js/firebaseConfig.js    Firebase 설정 (PASTE_ 자리표시자)
 js/ui.js                공통 UI 도우미 (코드 하이라이트, 표, 요약 노트 블록)
-data/lessons/           소단원 문제 파일 (현재 비어 있음)
+data/lessons/           소단원 문제 파일 (chWK-1~7.js: build.py가 생성)
+tools/week_gen/         1주 복습 문제 원본(m*.py)·검사(verify.py)·빌드(build.py)·강의 노트(notes/)
 vendor/sql-wasm.js      sql.js 1.17.0 (CDN 없이 동작)
 vendor/sql-wasm.wasm
 icons/                  앱 아이콘 192·512
@@ -197,8 +201,10 @@ export default {
 - `check`: INSERT/UPDATE/DELETE 문제처럼 결과가 테이블 상태인 경우, 학생 SQL 실행 뒤 이 SELECT를 돌려 비교합니다. 예: `check: 'SELECT * FROM EMP ORDER BY empno'`
 - `blocks` / `distractors`: "🧩 코드블록으로 넣기"에 나올 조각. `blocks`를 생략하면 정답을 공백 기준으로 잘라 씁니다.
 - "📋 테이블 보기"는 setup으로 만든 모든 테이블 내용을 보여 줍니다.
+- `grading: 'text'`: GRANT·REVOKE·CREATE ROLE·WITH CHECK OPTION처럼 SQLite로 실행할 수 없는 문장은 실행 대신 **정규화한 문장 비교**로 채점합니다(공백·대소문자·따옴표 종류·괄호/쉼표 주변 공백 무시). `acceptableAnswers`에 다른 정답 표현을 넣을 수 있습니다. 실행·테이블 보기 버튼은 숨겨집니다.
+- 하루 파일을 세트로 나누기: `curriculum.js`의 소단원에 `file: 'chWK-1', set: 0`을 주면 그 파일의 `sets[0]`을 문제로 쓰고, `notes`는 `set: 0`일 때만 보여 줍니다. 파일 형식은 `{ title, emoji, notes, sets: [[...], [...]] }`.
 
-새 데이터셋은 `js/sqlSetups.js`에 키를 추가하면 됩니다 (SQLite 문법).
+새 데이터셋은 `js/sqlSetups.js`에 키를 추가하면 됩니다 (SQLite 문법). 지금 있는 키: `sales`(7장 판매 DB: 고객·제품·주문), `sales_view`(판매 DB + 교재 뷰 우수고객·업체별제품수·제품1·제품2), `company`(예전 샘플).
 
 ---
 

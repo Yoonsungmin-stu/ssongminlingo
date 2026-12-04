@@ -1,7 +1,7 @@
 // 오프라인 지원. 앱 파일을 바꿔 배포할 때는 CACHE 버전을 올리세요.
 // 새 소단원(data/lessons/*.js)을 추가하면 아래 ASSETS에도 넣어 두면 첫 방문 때 함께 저장됩니다.
 // (빠뜨려도 한 번 열어 본 파일은 자동으로 캐시됩니다)
-const CACHE = 'a-lingo-v3'; // v3: 예전 문제(ch1-1) 캐시 정리
+const CACHE = 'a-lingo-v4'; // v4: 1주 집중 복습 700문제(chWK-1~7) + 판매 DB 추가
 const ASSETS = [
   './',
   'index.html',
@@ -23,6 +23,13 @@ const ASSETS = [
   'icons/icon-512.png',
   // 문제 파일: 새 소단원을 추가하면 여기에 'data/lessons/{id}.js'를 넣으세요.
   // (없는 파일을 넣으면 설치가 실패하니 실제 파일만 적을 것)
+  'data/lessons/chWK-1.js',
+  'data/lessons/chWK-2.js',
+  'data/lessons/chWK-3.js',
+  'data/lessons/chWK-4.js',
+  'data/lessons/chWK-5.js',
+  'data/lessons/chWK-6.js',
+  'data/lessons/chWK-7.js',
 ];
 
 self.addEventListener('install', (e) => {

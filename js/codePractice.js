@@ -77,12 +77,21 @@ function tokenize(answer) {
   return answer.replace(/\s+/g, ' ').trim().split(' ');
 }
 
+// grading:'text' 문제(GRANT·REVOKE·ROLE 등 sql.js로 실행할 수 없는 문장)용 정규화:
+// 공백·대소문자·괄호/쉼표/세미콜론 주변 공백·따옴표 종류 차이를 무시하고 비교
+export function normalizeSql(s) {
+  return String(s ?? '').replace(/["`]/g, "'").replace(/\s+/g, ' ').trim()
+    .replace(/\s*([(),;=<>'])\s*/g, '$1').replace(/;+$/, '').toLowerCase();
+}
+
 export function renderCodeQuestion(q, el, ctx, common) {
+  const textMode = q.grading === 'text';
   el.innerHTML = common + `
-    ${q.setup ? `<div class="code-tools"><button class="btn small" data-act="tables">📋 테이블 보기</button></div><div class="setup-tables" hidden></div>` : ''}
+    ${q.setup && !textMode ? `<div class="code-tools"><button class="btn small" data-act="tables">📋 테이블 보기</button></div><div class="setup-tables" hidden></div>` : ''}
     <textarea class="sql-editor" rows="5" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" placeholder="${esc(q.placeholder || 'SELECT ...')}"></textarea>
+    ${textMode ? `<div class="muted" style="font-size:.8rem">이 문장은 브라우저 DB로 실행할 수 없어 표준 문장과 글자로 비교해 채점해요 (공백·대소문자 무시)</div>` : ''}
     <div class="code-actions">
-      <button class="btn small" data-act="run">▶ 실행해 보기</button>
+      ${textMode ? '' : `<button class="btn small" data-act="run">▶ 실행해 보기</button>`}
       <button class="btn small" data-act="blocks">🧩 코드블록으로 넣기</button>
     </div>
     <div class="block-panel" hidden>
@@ -99,7 +108,7 @@ export function renderCodeQuestion(q, el, ctx, common) {
   let locked = false;
   ta.oninput = () => ctx.onChange();
 
-  loadSql().catch(() => {}); // 미리 로드
+  if (!textMode) loadSql().catch(() => {}); // 미리 로드
 
   // 테이블 보기
   const tblBtn = el.querySelector('[data-act="tables"]');
@@ -159,7 +168,8 @@ export function renderCodeQuestion(q, el, ctx, common) {
   };
 
   // 실행해 보기 (채점 없음)
-  el.querySelector('[data-act="run"]').onclick = async () => {
+  const runBtn = el.querySelector('[data-act="run"]');
+  if (runBtn) runBtn.onclick = async () => {
     const sql = ta.value.trim();
     if (!sql) return toast('SQL을 먼저 입력하세요');
     try {
@@ -174,6 +184,12 @@ export function renderCodeQuestion(q, el, ctx, common) {
     canCheck: () => ta.value.trim().length > 0,
     async check() {
       const sql = ta.value.trim();
+      if (textMode) {
+        const mineN = normalizeSql(sql);
+        const correct = [q.answer, ...(q.acceptableAnswers || [])].some((a) => normalizeSql(a) === mineN);
+        out.innerHTML = `<div class="label ${correct ? 'ok' : 'bad'}">${correct ? '✓ 표준 문장과 같아요' : '✗ 표준 문장과 달라요'}</div>`;
+        return { correct };
+      }
       let mine;
       try {
         mine = await runQuery(q.setup, sql, q.check);

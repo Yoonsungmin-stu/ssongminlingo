@@ -31,9 +31,9 @@ const tabbar = document.getElementById('tabbar');
 
 const routes = [
   [/^#\/home$/, home, 'home'],
-  [/^#\/lesson\/([\w-]+)$/, lessonIntro, null],
+  [/^#\/lesson\/([\w.-]+)$/, lessonIntro, null],
   [/^#\/wrong$/, wrongNotes, 'wrong'],
-  [/^#\/review\/([\w-]+)$/, review, null],
+  [/^#\/review\/([\w.-]+)$/, review, null],
   [/^#\/stats$/, stats, 'stats'],
   [/^#\/leaderboard$/, leaderboard, 'leaderboard'],
   [/^#\/login$/, loginScreen, null],
