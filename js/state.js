@@ -27,6 +27,7 @@ export function defaults() {
     wrong: {},                 // { 'lessonId::qid': { lessonId, qid, type, prompt, concept, count, addedAt } }
     profile: null,             // { uid, name } (Firebase 로그인 시)
     skipLogin: false,
+    lastSubject: null,         // 마지막으로 연 과목 id ('db', 'ai', ...)
     updatedAt: 0,
   };
 }
@@ -98,6 +99,11 @@ export function currentStreak() {
 }
 export function studiedToday() { return state.streak.last === today(); }
 export function todayXp() { return state.xpByDay[today()] || 0; }
+export function setLastSubject(id) {
+  if (state.lastSubject === id) return;
+  state.lastSubject = id;
+  save();
+}
 export function setDailyGoal(n) {
   state.dailyGoal = n;
   save();

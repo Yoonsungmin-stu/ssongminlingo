@@ -67,8 +67,9 @@ index.html              앱 껍데기 + 하단 탭바
 manifest.json           PWA 정보 (이름, 아이콘, 색)
 service-worker.js       오프라인 캐시 (ASSETS 목록)
 css/style.css
-js/app.js               해시 라우팅과 화면: #/home #/lesson/ID #/wrong #/review/ID #/stats #/leaderboard #/login
-js/curriculum.js        챕터 → 소단원 목록 (WK 챕터: 7일 × 4세트 = 28개, file·set으로 하루 파일을 세트로 나눔)
+js/app.js               해시 라우팅과 화면: #/ (과목 선택) #/s/과목 #/lesson/ID #/wrong/과목 #/review/ID #/stats/과목 #/leaderboard #/login
+js/curriculum.js        과목(SUBJECTS) → 챕터 → 소단원. db: WK 챕터 7일 × 4세트 = 28개 / ai: AI 챕터(기말 암기)
+                        소단원 id "AI.R1" → data/lessons/chAI-R1.js (file을 주면 그 파일)
 js/lessonEngine.js      문제 유형별 렌더링 + 채점
 js/lessonRunner.js      레슨 진행 (진행 바, 피드백, 오답 재출제, 이어 풀기 저장)
 js/codePractice.js      SQL 작성 문제 실행·채점 (sql.js)
@@ -111,7 +112,7 @@ icons/                  앱 아이콘 192·512
    Move-Item data/lessons/ch1-1.js data/lessons/chWK-1.js
    ```
    (파일 안의 `id: 'ch1-1'`도 `'chWK-1'`로 바꾸세요)
-2. `js/curriculum.js`의 `WK` 챕터 `units`에 소단원을 추가합니다. 파일 이름과 `id`가 같아야 합니다.
+2. `js/curriculum.js`의 `SUBJECTS`에서 과목 → 챕터의 `units`에 소단원을 추가합니다. id `X.Y`는 `data/lessons/chX-Y.js`를 찾습니다.
    ```js
    {
      id: 'WK', hideId: true, title: '1주 집중 복습 (하루 100문제)', icon: '🔥',

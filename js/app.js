@@ -1,5 +1,5 @@
-// 화면 라우팅 (해시 기반): #/home, #/lesson/ID, #/wrong, #/review/ID, #/stats, #/leaderboard, #/login
-import { curriculum, findUnit, chapterOf, chapterLabel, loadLesson } from './curriculum.js';
+// 화면 라우팅 (해시 기반): #/ (과목 선택), #/s/과목, #/lesson/ID, #/wrong/과목, #/review/ID, #/stats/과목, #/leaderboard, #/login
+import { SUBJECTS, curriculum, findSubject, findUnit, chapterOf, subjectOf, readyUnits, chapterLabel, loadLesson } from './curriculum.js';
 import * as S from './state.js';
 import { esc, inline, renderBlocks, toast } from './ui.js';
 import { runLesson } from './lessonRunner.js';
@@ -30,11 +30,12 @@ const app = document.getElementById('app');
 const tabbar = document.getElementById('tabbar');
 
 const routes = [
-  [/^#\/home$/, home, 'home'],
+  [/^#\/(?:home)?$/, subjectsHome, 'home'],
+  [/^#\/s\/(\w+)$/, subjectTree, 'home'],
   [/^#\/lesson\/([\w.-]+)$/, lessonIntro, null],
-  [/^#\/wrong$/, wrongNotes, 'wrong'],
+  [/^#\/wrong(?:\/(\w+))?$/, wrongNotes, 'wrong'],
   [/^#\/review\/([\w.-]+)$/, review, null],
-  [/^#\/stats$/, stats, 'stats'],
+  [/^#\/stats(?:\/(\w+))?$/, stats, 'stats'],
   [/^#\/leaderboard$/, leaderboard, 'leaderboard'],
   [/^#\/login$/, loginScreen, null],
 ];
@@ -43,7 +44,7 @@ let cleanup = null;
 let navId = 0;
 
 async function route() {
-  const hash = location.hash || '#/home';
+  const hash = location.hash || '#/';
   for (const [re, fn, tab] of routes) {
     const m = hash.match(re);
     if (!m) continue;
@@ -61,15 +62,16 @@ async function route() {
       }
     } catch (e) {
       console.error(e);
-      if (id === navId) app.innerHTML = `<div class="screen"><div class="empty"><span class="big">😵</span>문제가 생겼어요<br><small>${esc(e.message)}</small><br><br><a class="btn small" href="#/home">홈으로</a></div></div>`;
+      if (id === navId) app.innerHTML = `<div class="screen"><div class="empty"><span class="big">😵</span>문제가 생겼어요<br><small>${esc(e.message)}</small><br><br><a class="btn small" href="#/">홈으로</a></div></div>`;
     }
     return;
   }
-  location.replace('#/home');
+  location.replace('#/');
 }
 
 // ---------- 공통 조각 ----------
-function topBar() {
+/** 상단 바. subject를 주면 앱 이름 자리에 지금 과목과 "과목 바꾸기" 버튼 */
+function topBar(subject = null) {
   const st = S.getState();
   const streak = S.currentStreak();
   const pct = Math.min(100, Math.round((S.todayXp() / st.dailyGoal) * 100));
@@ -80,7 +82,9 @@ function topBar() {
       : `<a class="pill user" href="#/login">로그인</a>`;
   }
   return `<header class="topbar">
-    <span class="app-name">${APP_NAME}</span>
+    ${subject
+      ? `<a class="subj-switch" href="#/" title="과목 바꾸기"><span class="subj-name">${esc(subject.icon)} ${esc(subject.title)}</span><span class="subj-change">⇄ 바꾸기</span></a>`
+      : `<span class="app-name">${APP_NAME}</span>`}
     <div class="stat-pills">
       ${user}
       <span class="pill streak ${S.studiedToday() ? '' : 'off'}" title="연속 학습일">🔥 ${streak}</span>
@@ -104,12 +108,55 @@ function emptyChapter() {
   return `<div class="empty chapter-empty"><span class="big">📭</span><b>아직 문제가 없어요</b><br>새 문제가 추가되면 여기에 나타나요.</div>`;
 }
 
-function home() {
+/** 과목별 요약: 완료한 소단원 / 문제 있는 소단원, 오답 수 */
+function subjectSummary(subj) {
+  const st = S.getState();
+  const ready = readyUnits(subj);
+  const done = ready.filter((u) => st.lessons[u.id]).length;
+  const wrong = Object.values(st.wrong).filter((w) => subjectOf(w.lessonId) === subj).length;
+  const doing = ready.filter((u) => st.progress[u.id]).length;
+  return { ready: ready.length, done, wrong, doing };
+}
+
+/** 첫 화면: 과목 카드 목록 */
+function subjectsHome() {
+  const st = S.getState();
+  const last = findSubject(st.lastSubject);
+  let html = `<div class="screen home">${topBar()}${goalStrip()}`;
+  if (last) {
+    html += `<a class="btn primary continue-btn" href="#/s/${last.id}">▶ 이어서 풀기: ${esc(last.title)}</a>`;
+  }
+  html += `<h1 class="screen-title">과목 선택</h1><div class="subj-list">`;
+  SUBJECTS.forEach((subj, i) => {
+    const s = subjectSummary(subj);
+    const color = CHAPTER_COLORS[i % CHAPTER_COLORS.length];
+    const pct = s.ready ? Math.round((s.done / s.ready) * 100) : 0;
+    html += `<a class="subj-card" href="#/s/${subj.id}" style="--c:${color}">
+      <span class="subj-icon">${esc(subj.icon)}</span>
+      <div class="subj-body">
+        <div class="subj-title">${esc(subj.title)}${last === subj ? ' <span class="tag blue">최근</span>' : ''}</div>
+        ${s.ready
+          ? `<div class="subj-meta"><span>📘 ${s.done}/${s.ready} 완료</span><span class="${s.wrong ? 'warn' : ''}">📒 오답 ${s.wrong}</span>${s.doing ? `<span>▶ 진행 중 ${s.doing}</span>` : ''}</div>
+             <div class="meter"><div style="width:${pct}%"></div></div>`
+          : `<div class="subj-meta"><span>🚧 준비 중</span></div>`}
+      </div>
+      <span class="subj-go">›</span>
+    </a>`;
+  });
+  html += `</div></div>`;
+  app.innerHTML = html;
+}
+
+/** 과목 하나의 스킬트리 */
+function subjectTree(sid) {
+  const subj = findSubject(sid);
+  if (!subj) return location.replace('#/');
+  S.setLastSubject(subj.id);
   const st = S.getState();
   let currentMarked = false;
-  let html = `<div class="screen home">${topBar()}${goalStrip()}`;
-  if (!curriculum.length) html += emptyChapter();
-  for (const ch of curriculum) {
+  let html = `<div class="screen home">${topBar(subj)}${goalStrip()}`;
+  if (!subj.chapters.length) html += emptyChapter();
+  for (const ch of subj.chapters) {
     const ready = ch.units.filter((u) => unitStatus(ch, u) === 'ready');
     const done = ready.filter((u) => st.lessons[u.id]).length;
     const head = ch.hideId ? (ch.icon ? `<span style="font-size:1.4rem">${esc(ch.icon)}</span>` : '') : `CHAPTER ${esc(ch.id)}`;
@@ -147,9 +194,11 @@ function home() {
 // ---------- 레슨 소개 → 요약 노트 → 문제 → 결과 ----------
 async function lessonIntro(id, alive) {
   const unit = findUnit(id);
-  if (!unit) return location.replace('#/home');
+  if (!unit) return location.replace('#/');
+  const back = `#/s/${unit.subject.id}`;
+  S.setLastSubject(unit.subject.id);
   if (unit.status !== 'ready') {
-    app.innerHTML = `<div class="screen no-tab"><div class="empty"><span class="big">🚧</span><b>${esc(unit.title)}</b><br>준비 중인 소단원이에요.<br><br><a class="btn small" href="#/home">돌아가기</a></div></div>`;
+    app.innerHTML = `<div class="screen no-tab"><div class="empty"><span class="big">🚧</span><b>${esc(unit.title)}</b><br>준비 중인 소단원이에요.<br><br><a class="btn small" href="${back}">돌아가기</a></div></div>`;
     return;
   }
   app.innerHTML = `<div class="screen no-tab"><div class="empty">불러오는 중…</div></div>`;
@@ -165,7 +214,7 @@ async function lessonIntro(id, alive) {
       <button class="icon-btn" data-act="back" aria-label="뒤로">✕</button>
       <div class="intro-hero">
         <div class="emoji">${lesson.emoji || '📘'}</div>
-        <div class="chap">${esc(chapterLabel(unit.chapter))}</div>
+        <div class="chap">${esc(unit.subject.icon)} ${esc(unit.subject.title)} · ${esc(chapterLabel(unit.chapter))}</div>
         <h1>${esc(lesson.title || unit.title)}</h1>
         <div class="intro-meta">
           <span class="tag blue">문제 ${lesson.questions.length}개</span>
@@ -182,7 +231,7 @@ async function lessonIntro(id, alive) {
         ${nNotes ? `<button class="link-btn" data-act="notes">📖 요약 노트만 보기</button>` : ''}
       </div>
     </div>`;
-    app.querySelector('[data-act="back"]').onclick = () => (location.hash = '#/home');
+    app.querySelector('[data-act="back"]').onclick = () => (location.hash = back);
     const on = (act, fn) => { const b = app.querySelector(`[data-act="${act}"]`); if (b) b.onclick = fn; };
     on('resume', () => startQuestions(prog));
     on('restart', () => { S.clearProgress(id); startQuestions(null); });
@@ -200,8 +249,8 @@ async function lessonIntro(id, alive) {
       items,
       progress,
       xpPerCorrect: XP_PER_CORRECT,
-      onExit: () => (location.hash = '#/home'),
-      onFinish: (sum) => showResult(sum, { again: () => { S.clearProgress(id); startQuestions(null); } }),
+      onExit: () => (location.hash = back),
+      onFinish: (sum) => showResult(sum, { home: back, again: () => { S.clearProgress(id); startQuestions(null); } }),
     });
   };
 
@@ -235,7 +284,7 @@ function showNotes(lesson, onDone, onClose, doneLabel) {
   render();
 }
 
-function showResult(sum, { again, review = false }) {
+function showResult(sum, { again, home = '#/', review = false }) {
   const st = S.getState();
   const t = S.todayXp();
   const pct = Math.min(100, Math.round((t / st.dailyGoal) * 100));
@@ -257,34 +306,50 @@ function showResult(sum, { again, review = false }) {
     <button class="btn" data-act="again">${review ? '오답노트 보기' : '다시 풀기'}</button>
   </div>`;
   window.scrollTo(0, 0);
-  app.querySelector('[data-act="home"]').onclick = () => (location.hash = '#/home');
+  app.querySelector('[data-act="home"]').onclick = () => (location.hash = home);
   app.querySelector('[data-act="again"]').onclick = again;
 }
 
+// ---------- 과목 탭 (오답노트·통계) ----------
+/** 주소에 과목이 없으면: 마지막으로 연 과목 → 첫 과목 */
+function pickSubject(sid) {
+  return findSubject(sid) || findSubject(S.getState().lastSubject) || SUBJECTS[0];
+}
+function subjectTabs(base, cur, badge) {
+  return `<div class="subj-tabs" role="tablist">${SUBJECTS.map((s) => {
+    const n = badge ? badge(s) : 0;
+    return `<a role="tab" class="${s === cur ? 'on' : ''}" href="${base}/${s.id}">${esc(s.icon)} ${esc(s.title)}${n ? ` <b>${n}</b>` : ''}</a>`;
+  }).join('')}</div>`;
+}
+const wrongCount = (subj) => Object.values(S.getState().wrong).filter((w) => subjectOf(w.lessonId) === subj).length;
+
 // ---------- 오답노트 ----------
-function wrongGroups() {
+function wrongGroups(subj) {
   const st = S.getState();
   const groups = new Map();
   for (const [key, w] of Object.entries(st.wrong)) {
     const ch = chapterOf(w.lessonId);
-    const gid = ch ? curriculum.indexOf(ch) : curriculum.length; // 커리큘럼 순서, 없는 단원은 맨 뒤
+    if (!ch || !subj.chapters.includes(ch)) continue;
+    const gid = curriculum.indexOf(ch);
     if (!groups.has(gid)) groups.set(gid, { ch, items: [] });
     groups.get(gid).items.push({ key, ...w });
   }
   return [...groups.entries()].sort((a, b) => a[0] - b[0]).map(([, g]) => g);
 }
 
-function wrongNotes() {
-  const groups = wrongGroups();
+function wrongNotes(sid) {
+  const subj = pickSubject(sid);
+  if (sid !== subj.id) return location.replace(`#/wrong/${subj.id}`);
+  const groups = wrongGroups(subj);
   const total = groups.reduce((n, g) => n + g.items.length, 0);
-  let html = `<div class="screen">${topBar()}<h1 class="screen-title">📒 오답노트</h1>`;
+  let html = `<div class="screen">${topBar(subj)}<h1 class="screen-title">📒 오답노트</h1>${subjectTabs('#/wrong', subj, wrongCount)}`;
   if (!total) {
-    html += `<div class="empty"><span class="big">✨</span>틀린 문제가 없어요!<br>레슨에서 틀린 문제가 여기에 모여요.</div>`;
+    html += `<div class="empty"><span class="big">✨</span>${esc(subj.title)}에서 틀린 문제가 없어요!<br>레슨에서 틀린 문제가 여기에 모여요.</div>`;
   } else {
-    html += `<button class="btn primary" data-review="all">오답 ${total}개 모두 다시 풀기</button><div style="height:18px"></div>`;
+    html += `<button class="btn primary" data-review="s.${esc(subj.id)}">오답 ${total}개 모두 다시 풀기</button><div style="height:18px"></div>`;
     for (const g of groups) {
       html += `<section class="wrong-group"><div class="wg-head"><h2>${esc(chapterLabel(g.ch))} <span class="muted">${g.items.length}</span></h2>
-        <button class="btn small" data-review="${esc(g.ch ? g.ch.id : 'all')}">다시 풀기</button></div>`;
+        ${groups.length > 1 ? `<button class="btn small" data-review="${esc(g.ch.id)}">다시 풀기</button>` : ''}</div>`;
       g.items.sort((a, b) => b.addedAt - a.addedAt);
       for (const w of g.items) {
         const unit = findUnit(w.lessonId);
@@ -300,11 +365,20 @@ function wrongNotes() {
   app.querySelectorAll('[data-review]').forEach((b) => (b.onclick = () => (location.hash = `#/review/${b.dataset.review}`)));
 }
 
+/** which: "s.과목"(과목 전체) | 챕터 id | "all" */
 async function review(which, alive) {
   const st = S.getState();
   let entries = Object.entries(st.wrong);
-  if (which !== 'all') entries = entries.filter(([, w]) => String(chapterOf(w.lessonId)?.id) === which);
-  if (!entries.length) return location.replace('#/wrong');
+  let subj = null;
+  if (which.startsWith('s.')) {
+    subj = findSubject(which.slice(2));
+    entries = entries.filter(([, w]) => subjectOf(w.lessonId) === subj);
+  } else if (which !== 'all') {
+    entries = entries.filter(([, w]) => String(chapterOf(w.lessonId)?.id) === which);
+    subj = entries.length ? subjectOf(entries[0][1].lessonId) : null;
+  }
+  const back = subj ? `#/wrong/${subj.id}` : '#/wrong';
+  if (!entries.length) return location.replace(back);
   app.innerHTML = `<div class="screen no-tab"><div class="empty">불러오는 중…</div></div>`;
   const lessonIds = [...new Set(entries.map(([, w]) => w.lessonId))];
   const lessons = new Map();
@@ -316,25 +390,46 @@ async function review(which, alive) {
     if (q) items.push({ key, lessonId: w.lessonId, q });
     else S.removeWrong(key); // 문제 데이터가 바뀌어 사라진 오답은 정리
   }
-  if (!items.length) return location.replace('#/wrong');
+  if (!items.length) return location.replace(back);
   return runLesson(app, {
     mode: 'review',
     items,
     xpPerCorrect: XP_PER_CORRECT,
-    onExit: () => (location.hash = '#/wrong'),
-    onFinish: (sum) => showResult(sum, { review: true, again: () => (location.hash = '#/wrong') }),
+    onExit: () => (location.hash = back),
+    onFinish: (sum) => showResult(sum, { review: true, home: back, again: () => (location.hash = back) }),
   });
 }
 
 // ---------- 통계 ----------
-function stats() {
+function subjectStats(subj) {
+  const st = S.getState();
+  const s = subjectSummary(subj);
+  const results = readyUnits(subj).map((u) => st.lessons[u.id]).filter(Boolean);
+  const right = results.reduce((n, r) => n + r.best, 0);
+  const all = results.reduce((n, r) => n + r.total, 0);
+  const acc = all ? Math.round((right / all) * 100) : null;
+  const tries = results.reduce((n, r) => n + (r.completed || 0), 0);
+  if (!s.ready) return `<div class="empty"><span class="big">🚧</span>${esc(subj.title)}은(는) 아직 준비 중이에요.</div>`;
+  return `<div class="stat-grid">
+      <div class="stat-card"><span class="ic">📘</span><div><div class="v">${s.done}/${s.ready}</div><div class="l">완료한 소단원</div></div></div>
+      <div class="stat-card"><span class="ic">✅</span><div><div class="v">${acc === null ? '-' : acc + '%'}</div><div class="l">최고 기록 정답률</div></div></div>
+      <div class="stat-card"><span class="ic">🔁</span><div><div class="v">${tries}회</div><div class="l">레슨 완료 횟수</div></div></div>
+      <a class="stat-card" href="#/wrong/${subj.id}"><span class="ic">📒</span><div><div class="v">${s.wrong}개</div><div class="l">남은 오답 →</div></div></a>
+    </div>`;
+}
+
+function stats(sid) {
+  const subj = pickSubject(sid);
+  if (sid !== subj.id) return location.replace(`#/stats/${subj.id}`);
   const st = S.getState();
   const t = S.todayXp();
   const pct = Math.min(100, Math.round((t / st.dailyGoal) * 100));
   const goalDays = Object.values(st.xpByDay).filter((v) => v >= st.dailyGoal).length;
   const lessonsDone = Object.keys(st.lessons).filter((id) => findUnit(id)).length; // 지금 커리큘럼에 있는 단원만
-  const wrongN = Object.keys(st.wrong).length;
-  app.innerHTML = `<div class="screen">${topBar()}<h1 class="screen-title">📊 통계</h1>
+  app.innerHTML = `<div class="screen">${topBar(subj)}<h1 class="screen-title">📊 통계</h1>
+    ${subjectTabs('#/stats', subj)}
+    ${subjectStats(subj)}
+    <div class="section-title">전체 (모든 과목 합산)</div>
     <div class="stat-grid">
       <div class="stat-card"><span class="ic">⚡</span><div><div class="v">${st.xp}</div><div class="l">총 XP</div></div></div>
       <div class="stat-card"><span class="ic">🔥</span><div><div class="v">${S.currentStreak()}일</div><div class="l">연속 학습 (최고 ${st.streak.best || 0}일)</div></div></div>
@@ -349,7 +444,6 @@ function stats() {
     </div>
     <div class="section-title">최근 활동</div>
     <div class="card">${calendar(st)}</div>
-    ${wrongN ? `<div class="section-title">오답노트</div><a class="card" style="display:block" href="#/wrong">📒 아직 해결 못 한 오답 <b>${wrongN}</b>개 →</a>` : ''}
     <div class="section-title">계정 · 데이터</div>
     <div class="card">
       ${Sync.firebaseEnabled
@@ -360,13 +454,13 @@ function stats() {
       <button class="btn ghost" data-act="reset">이 기기의 학습 기록 초기화</button>
     </div>
   </div>`;
-  app.querySelectorAll('[data-goal]').forEach((b) => (b.onclick = () => { S.setDailyGoal(Number(b.dataset.goal)); stats(); }));
+  app.querySelectorAll('[data-goal]').forEach((b) => (b.onclick = () => { S.setDailyGoal(Number(b.dataset.goal)); stats(subj.id); }));
   const lo = app.querySelector('[data-act="logout"]');
   if (lo) lo.onclick = async () => {
     if (!confirm('로그아웃할까요? 이 기기의 기록은 지워지고, 서버에는 남아 있어요.')) return;
     await Sync.logout();
     toast('로그아웃했어요');
-    stats();
+    stats(subj.id);
   };
   app.querySelector('[data-act="reset"]').onclick = () => {
     if (!confirm('이 기기의 XP, 스트릭, 오답노트를 모두 지울까요? 되돌릴 수 없어요.')) return;
@@ -374,7 +468,7 @@ function stats() {
     S.resetAll();
     if (profile) { S.getState().profile = profile; S.save(); }
     toast('초기화했어요');
-    stats();
+    stats(subj.id);
   };
 }
 
@@ -443,7 +537,7 @@ async function leaderboard(alive) {
 
 // ---------- 로그인 (Firebase 사용 시) ----------
 function loginScreen() {
-  if (!Sync.firebaseEnabled) return location.replace('#/home');
+  if (!Sync.firebaseEnabled) return location.replace('#/');
   app.innerHTML = `<div class="login">
     <div style="text-align:center;font-size:3.5rem">🅰️</div>
     <h1>${APP_NAME}</h1>
@@ -468,7 +562,7 @@ function loginScreen() {
     try {
       await Sync.login(name, birth);
       toast(`${name}님, 환영해요!`);
-      location.hash = '#/home';
+      location.hash = '#/';
     } catch (err) {
       console.error(err);
       toast('로그인 실패: ' + err.message);
@@ -479,7 +573,7 @@ function loginScreen() {
   app.querySelector('[data-act="skip"]').onclick = () => {
     S.getState().skipLogin = true;
     S.save();
-    location.hash = '#/home';
+    location.hash = '#/';
   };
 }
 
