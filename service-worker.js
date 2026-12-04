@@ -1,0 +1,69 @@
+// 오프라인 지원. 앱 파일을 바꿔 배포할 때는 CACHE 버전을 올리세요.
+// 새 소단원(data/lessons/*.js)을 추가하면 아래 ASSETS에도 넣어 두면 첫 방문 때 함께 저장됩니다.
+// (빠뜨려도 한 번 열어 본 파일은 자동으로 캐시됩니다)
+const CACHE = 'a-lingo-v2';
+const ASSETS = [
+  './',
+  'index.html',
+  'manifest.json',
+  'css/style.css',
+  'js/app.js',
+  'js/state.js',
+  'js/curriculum.js',
+  'js/ui.js',
+  'js/lessonEngine.js',
+  'js/lessonRunner.js',
+  'js/codePractice.js',
+  'js/sqlSetups.js',
+  'js/sync.js',
+  'js/firebaseConfig.js',
+  'vendor/sql-wasm.js',
+  'vendor/sql-wasm.wasm',
+  'icons/icon-192.png',
+  'icons/icon-512.png',
+  'data/lessons/ch1-1.js',
+];
+
+self.addEventListener('install', (e) => {
+  e.waitUntil(
+    caches.open(CACHE)
+      .then((c) => c.addAll(ASSETS.map((u) => new Request(u, { cache: 'reload' }))))
+      .then(() => self.skipWaiting()),
+  );
+});
+
+self.addEventListener('activate', (e) => {
+  e.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()),
+  );
+});
+
+// 같은 출처 파일: 네트워크 우선(최신 내용) → 실패하거나 4초 넘게 걸리면 캐시.
+// Firebase 등 다른 출처 요청은 건드리지 않는다.
+self.addEventListener('fetch', (e) => {
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+  e.respondWith(networkFirst(req));
+});
+
+async function networkFirst(req) {
+  const cache = await caches.open(CACHE);
+  try {
+    // cache: 'no-cache' → 브라우저 HTTP 캐시를 그냥 쓰지 않고 서버에 재검증(304)해서 항상 최신 파일을 받는다
+    const res = await Promise.race([
+      fetch(new Request(req.url, { cache: 'no-cache', credentials: 'same-origin' })),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 4000)),
+    ]);
+    if (res.ok) cache.put(req, res.clone());
+    return res;
+  } catch {
+    const hit = await cache.match(req, { ignoreSearch: true });
+    if (hit) return hit;
+    if (req.mode === 'navigate') return (await cache.match('index.html')) || Response.error();
+    return Response.error();
+  }
+}
