@@ -18,10 +18,10 @@ function pruneOrphans() {
   const st = S.getState();
   let changed = false;
   for (const [key, w] of Object.entries(st.wrong)) {
-    if (!findUnit(w.lessonId)) { delete st.wrong[key]; changed = true; }
+    if (!findUnit(w.lessonId)) { delete st.wrong[key]; st.wrongDel[key] = Date.now(); changed = true; }
   }
   for (const id of Object.keys(st.progress)) {
-    if (!findUnit(id)) { delete st.progress[id]; changed = true; }
+    if (!findUnit(id)) { delete st.progress[id]; st.progressDel[id] = Date.now(); changed = true; }
   }
   if (changed) S.save();
 }
@@ -462,11 +462,14 @@ function stats(sid) {
     toast('로그아웃했어요');
     stats(subj.id);
   };
-  app.querySelector('[data-act="reset"]').onclick = () => {
-    if (!confirm('이 기기의 XP, 스트릭, 오답노트를 모두 지울까요? 되돌릴 수 없어요.')) return;
+  app.querySelector('[data-act="reset"]').onclick = async () => {
+    const msg = st.profile
+      ? '이 기기와 서버(로그인한 계정)의 XP, 스트릭, 오답노트를 모두 지울까요? 되돌릴 수 없어요.\n(기록이 남은 다른 기기를 열면 그 기록은 다시 합쳐져요)'
+      : '이 기기의 XP, 스트릭, 오답노트를 모두 지울까요? 되돌릴 수 없어요.';
+    if (!confirm(msg)) return;
     const profile = st.profile;
     S.resetAll();
-    if (profile) { S.getState().profile = profile; S.save(); }
+    if (profile) { S.getState().profile = profile; S.save(); await Sync.overwriteRemote(); }
     toast('초기화했어요');
     stats(subj.id);
   };

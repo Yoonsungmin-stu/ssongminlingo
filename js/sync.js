@@ -30,7 +30,7 @@ export async function userIdFor(name, birth) {
 }
 
 function payload(st) {
-  const { profile, skipLogin, ...rest } = st; // 로그인 정보는 기기에만
+  const { profile, skipLogin, dev, ...rest } = st; // 로그인 정보·기기 id는 기기에만
   return rest;
 }
 
@@ -41,8 +41,19 @@ async function readRemote(uid) {
   try { return JSON.parse(snap.data().state); } catch { return null; }
 }
 
+/** 받은 기록을 지금 기기 기록과 합쳐 반영 (덮어쓰지 않음). 반영하는 동안 생긴 기기 쪽 변경도 지켜진다. */
+function absorb(remote, uid) {
+  const local = payload(S.getState());
+  const merged = S.mergeStates(local, remote);
+  if (!S.sameContent(merged, S.mergeStates(local, local))) {
+    S.replaceState({ ...merged, syncedUid: uid }, { remote: true });
+  }
+}
+
+// 서버에 올릴 때도 트랜잭션 안에서 서버 기록을 읽어 합친 뒤 쓴다.
+// 그래서 오래 열어 둔 탭이나 기록이 빈 기기가 다른 기기의 기록을 지울 수 없다.
 let pushing = false, pending = false;
-async function push() {
+async function push({ overwrite = false } = {}) {
   const st = S.getState();
   if (!firebaseEnabled || !st.profile) return;
   if (pushing) { pending = true; return; }
@@ -50,10 +61,19 @@ async function push() {
   try {
     const { db, fs } = await fire();
     const uid = st.profile.uid;
-    await Promise.all([
-      fs.setDoc(fs.doc(db, 'users', uid), { name: st.profile.name, xp: st.xp, streak: S.currentStreak(), updatedAt: st.updatedAt }),
-      fs.setDoc(fs.doc(db, 'userData', uid), { state: JSON.stringify(payload(st)), updatedAt: st.updatedAt }),
-    ]);
+    const ref = fs.doc(db, 'userData', uid);
+    let merged = null;
+    await fs.runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      let remote = null;
+      if (snap.exists()) { try { remote = JSON.parse(snap.data().state); } catch { remote = null; } }
+      const local = payload(S.getState());
+      merged = remote && !overwrite ? S.mergeStates(local, remote) : local;
+      tx.set(ref, { state: JSON.stringify(merged), updatedAt: merged.updatedAt || Date.now() });
+    });
+    absorb(merged, uid);
+    const now = S.getState();
+    await fs.setDoc(fs.doc(db, 'users', uid), { name: st.profile.name, xp: now.xp, streak: S.currentStreak(), updatedAt: now.updatedAt });
   } catch (e) {
     console.warn('동기화 실패 (나중에 다시 시도)', e);
   } finally {
@@ -68,15 +88,27 @@ function schedule() {
   timer = setTimeout(push, 1500);
 }
 
+/** 서버 기록을 받아 합친다. 기기에만 있는 내용이 있으면 서버에도 올린다. */
+async function pull() {
+  const st = S.getState();
+  if (!firebaseEnabled || !st.profile) return;
+  try {
+    const uid = st.profile.uid;
+    const remote = await readRemote(uid);
+    if (!remote) { schedule(); return; }
+    absorb(remote, uid);
+    if (!S.sameContent(S.mergeStates(payload(S.getState()), remote), S.mergeStates(remote, remote))) schedule();
+  } catch (e) {
+    console.warn('서버 기록을 가져오지 못했어요 (오프라인일 수 있음)', e);
+  }
+}
+
 export async function login(name, birth) {
   const uid = await userIdFor(name, birth);
-  const local = S.getState();
+  const local = payload(S.getState());
   const remote = await readRemote(uid);
-  let next;
-  if (!remote) next = payload(local);
-  else if (local.syncedUid === uid) next = (remote.updatedAt || 0) > (local.updatedAt || 0) ? remote : payload(local);
-  else next = local.xp > 0 ? S.mergeStates(payload(local), remote) : remote; // 이 기기에서 처음 로그인
-  S.replaceState({ ...next, syncedUid: uid, updatedAt: Math.max(next.updatedAt || 0, Date.now()) }, { remote: false });
+  const next = remote ? S.mergeStates(local, remote) : local;
+  S.replaceState({ ...next, syncedUid: uid }, { remote: false });
   S.getState().profile = { uid, name: name.trim() };
   S.save();
   await push();
@@ -88,23 +120,19 @@ export async function logout() {
   S.resetAll();
 }
 
-/** 앱 시작 시: 로그인 상태면 서버의 최신 기록을 받아오고, 이후 저장할 때마다 올린다 */
+/** 학습 기록 초기화: 로그인 중이면 서버 기록도 지금(빈) 기록으로 바꾼다 */
+export async function overwriteRemote() {
+  clearTimeout(timer);
+  await push({ overwrite: true });
+}
+
+/** 앱 시작 시와 앱으로 돌아올 때마다 서버 기록과 합치고, 이후 저장할 때마다 올린다 */
 export async function init() {
   if (!firebaseEnabled) return;
   S.onSave((_, meta) => { if (!meta.remote) schedule(); });
   window.addEventListener('online', schedule);
-  const st = S.getState();
-  if (!st.profile) return;
-  try {
-    const remote = await readRemote(st.profile.uid);
-    if (remote && (remote.updatedAt || 0) > (st.updatedAt || 0)) {
-      S.replaceState({ ...remote, syncedUid: st.profile.uid }, { remote: true });
-    } else {
-      schedule();
-    }
-  } catch (e) {
-    console.warn('서버 기록을 가져오지 못했어요 (오프라인일 수 있음)', e);
-  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pull(); });
+  await pull();
 }
 
 export async function fetchLeaderboard(n = 50) {

@@ -1,7 +1,7 @@
 // 오프라인 지원. 앱 파일을 바꿔 배포할 때는 CACHE 버전을 올리세요.
 // 새 소단원(data/lessons/*.js)을 추가하면 아래 ASSETS에도 넣어 두면 첫 방문 때 함께 저장됩니다.
 // (빠뜨려도 한 번 열어 본 파일은 자동으로 캐시됩니다)
-const CACHE = 'a-lingo-v7'; // v7: 인공지능 입문 기말 암기 문제
+const CACHE = 'a-lingo-v8'; // v8: 기기 간 기록을 덮어쓰지 않고 합치기
 const ASSETS = [
   './',
   'index.html',
