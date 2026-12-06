@@ -22,6 +22,7 @@ OUT = os.path.join(ROOT, 'data', 'lessons')
 DOCX = os.path.join(ROOT, 'materials', 'ai', '인공지능_입문_기말.docx')
 sys.path.insert(0, HERE)
 from items import ITEMS, TOPICS, FIXES, DIFFS  # noqa: E402
+from hard import Hard, FORM_LABEL_HARD  # noqa: E402
 
 SEED = 20261205
 TOPIC_SIZE = 30
@@ -35,6 +36,7 @@ MIN_FORMS = 3
 FORM_LABEL = {
     'd2t': '① 설명→용어', 't2d': '② 용어→설명', 'fill': '③ 빈칸', 'tf': '④ 참/거짓', 'order': '⑤ 순서',
     'order-mcq': '⑤ 순서(객관식)', 'example': '예시 짝', 'list': '목록', 'predict': '결과 예측', 'code': '코드', 'essay': '서술형',
+    **FORM_LABEL_HARD,
 }
 TOPIC_FORM_ORDER = ['d2t', 't2d', 'example', 'list', 'order-mcq', 'code', 'predict', 'fill', 'tf', 'order', 'essay']
 
@@ -257,6 +259,8 @@ def build_units():
         for q in qs:
             mock_forms[q['concept']].add(q['form'])
         units.append((f'AI.M{m}', no_adjacent(qs, rng) + essays))
+    # 실전 모의고사(중상): 위 단원을 다 만든 뒤 따로 만든다 → 위 단원의 문제는 그대로
+    units += Hard(ITEMS, BY_ID, variants, explanation, pool, vkey).build(no_adjacent)
     return units, pool
 
 
@@ -351,6 +355,11 @@ def unit_meta(uid):
         return f'섞어서 복습 {tail[1:]} ({a}·{b}단원)', '🔁', [{'title': f'섞어서 복습: {a}·{b}단원', 'blocks': [
             {'type': 'p', 'text': f'{a}. {TOPICS[a]} + {b}. {TOPICS[b]}'},
             {'type': 'tip', 'text': '앞 단원에서 본 항목을 다른 방향에서 물어요. 용어를 봤으면 이번엔 설명으로, 객관식이었으면 빈칸으로.'}]}]
+    if tail.startswith('H'):
+        n = tail[1:]
+        return f'실전 모의고사 {n} (중상)', '🔥', [{'title': f'실전 모의고사 {n} (중상)', 'blocks': [
+            {'type': 'p', 'text': '전 범위 30문제, 난이도 중상: 옳지 않은 것·옳은 것 고르기, ㄱ·ㄴ·ㄷ 모두 고르기, 코드 분석, 상황 적용, 순서 추론, 게이트 조합, 서술형 3개.'},
+            {'type': 'tip', 'text': '보기를 하나씩 참/거짓으로 판단한 뒤 고르세요. 헷갈리는 짝끼리 섞여 있어요. 서술형은 지문의 조건(예시·용어)을 지켜 쓰고, 모범답안과 키워드로 스스로 채점해요.'}]}]
     return f'기말 모의고사 {tail[1:]}', '📝', [{'title': f'기말 모의고사 {tail[1:]}', 'blocks': [
         {'type': 'p', 'text': '전 범위 30문제: 서술형 3개(회귀와 분류의 구분, 명시적 프로그래밍과 머신러닝 차이, 강화학습)와 코드 문제를 포함해요.'},
         {'type': 'tip', 'text': '서술형은 다 쓴 뒤 모범답안과 키워드를 보고 스스로 채점해요.'}]}]
@@ -403,10 +412,16 @@ def check(final, pool):
         if len(forms[it['id']]) < MIN_FORMS:
             errs.append(f"{it['id']} {it['term']}: 형태 {len(forms[it['id']])}가지 (< {MIN_FORMS})")
     # 2) 정리본에 없는 내용: 정답(참인 문장, 빈칸 정답, 순서 줄, 객관식 정답)의 낱말이 정리본에 있는지
-    soft = {'다음', '설명', '해당', '것은', '옳은', '대한', '빈칸', '용어', '구조', '한다', '이다', '있다', '본다', '정한다', '고른다', '학습한다', '이동', '같은'}
+    soft = {'다음', '설명', '해당', '것은', '옳은', '대한', '빈칸', '용어', '구조', '한다', '이다', '있다', '본다', '정한다', '고른다', '학습한다', '이동', '같은',
+            '뜻이다', '개라는', '이므로', '개다', '쓴다', 'filters', 'strides'}  # 조사·어미, 실제 Keras 인자 이름
+
+    def known(w):  # 조사·어미가 붙은 낱말: 앞 2글자 이상이 정리본에 있으면 통과
+        return any(norm(w[:k]) in corpus for k in range(len(w), 1, -1)) if re.match('[가-힣]', w) else norm(w) in corpus
     for uid, q in allq:
         if q['type'] in ('mcq', 'predict'):
-            atoms = [q['choices'][q['answer']]]
+            # 옳지 않은 것 고르기는 정답이 일부러 틀린 문장이므로, 나머지(옳은) 보기를 검사한다
+            neg = '옳지 **않은**' in q['prompt']
+            atoms = [c for i, c in enumerate(q['choices']) if i != q['answer']] if neg else [q['choices'][q['answer']]]
         elif q['type'] == 'fill':
             atoms = q['answer'] if isinstance(q['answer'], list) else [q['answer']]
         elif q['type'] == 'tf':
@@ -418,7 +433,7 @@ def check(final, pool):
         for a in atoms:
             if q['type'] == 'predict':
                 continue  # 게이트·풀링 계산 결과: 정의에서 나온 값
-            miss = [w for w in tokens(a) if norm(w) not in corpus and w not in soft and not re.fullmatch(r'\d+', w)]
+            miss = [w for w in tokens(a) if not known(w) and w not in soft and not re.fullmatch(r'\d+', w)]
             if len(miss) > max(1, len(tokens(a)) // 3):
                 errs.append(f"{uid} {q['id']} 정리본에 없는 낱말 {miss}: {a[:60]}")
     # 3) 객관식: 정답이 보기 안에, 보기 중복 없음, 위치 분포
@@ -440,7 +455,7 @@ def check(final, pool):
     for k, n in ids.items():
         if n > 1:
             errs.append(f'같은 문제 {k} {n}번')
-    prompts = Counter((q['type'], q['prompt'], q.get('code', '')) for _, q in allq)
+    prompts = Counter((q['type'], q['prompt'], q.get('code', ''), tuple(sorted(q.get('choices') or []))) for _, q in allq)
     for k, n in prompts.items():
         if n > 1:
             errs.append(f'같은 지문 {n}번: {k[1][:50]}')
@@ -456,11 +471,16 @@ def check(final, pool):
         lim = (20, 30) if uid.split('.')[1].isdigit() else (REVIEW_SIZE, REVIEW_SIZE) if 'R' in uid else (MOCK_SIZE, MOCK_SIZE)
         if not lim[0] <= n <= lim[1]:
             errs.append(f'{uid} 문제 수 {n} (기대 {lim[0]}~{lim[1]})')
-        if 'M' in uid:
+        kind = uid.split('.')[1][0]
+        if kind in 'MH':
             if sum(1 for q in qs if q['type'] == 'essay') != 3:
                 errs.append(f'{uid} 서술형이 3개가 아님')
-            if not any(q['_form'] == 'code' for q in qs) or sum(BY_ID[q['concept']]['topic'] == 8 for q in qs) < 3:
-                errs.append(f'{uid} 코드 문제 부족 (코드를 보여 주는 문제 1개 이상, 코드 항목 3개 이상)')
+            shown = sum(1 for q in qs if q['_form'] in ('code', 'codeblock', 'codefill'))
+            if shown < (3 if kind == 'H' else 1) or sum(BY_ID[q['concept']]['topic'] == 8 for q in qs) < 3:
+                errs.append(f'{uid} 코드 문제 부족 (코드를 보여 주는 문제, 코드 항목 3개 이상)')
+            missing = set(TOPICS) - {BY_ID[q['concept']]['topic'] for q in qs}
+            if missing:
+                errs.append(f'{uid} 빠진 주제 {sorted(missing)}')
     return errs, warn, cnt, forms, pos
 
 
