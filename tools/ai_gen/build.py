@@ -2,7 +2,8 @@
 
 사용: py tools/ai_gen/build.py
 - 항목마다 여러 형태의 문제(설명→용어, 용어→설명, 빈칸, 참/거짓, 순서, 예시, 결과 예측, 코드, 서술형)를 만들고
-- AI.1~8(주제별) → AI.R1~4(두 주제씩 섞어서) → AI.M1~3(전 범위 모의고사) 순서로 배치한다.
+- AI.1~8(주제별) → AI.R1~4(두 주제씩 섞어서) → AI.M1~3(전 범위 모의고사) → AI.H1~5(실전, 중상)
+  → AI.F1~3(최종 점검: 한 회에 77개 항목을 모두 묻는다) 순서로 배치한다.
 - 같은 문제는 두 번 나오지 않는다 (서술형만 모의고사마다 질문을 바꿔 다시 출제).
 - 마지막에 검사하고, 하나라도 어긋나면 종료 코드 1.
 """
@@ -23,6 +24,7 @@ DOCX = os.path.join(ROOT, 'materials', 'ai', '인공지능_입문_기말.docx')
 sys.path.insert(0, HERE)
 from items import ITEMS, TOPICS, FIXES, DIFFS  # noqa: E402
 from hard import Hard, FORM_LABEL_HARD  # noqa: E402
+from final import Final  # noqa: E402
 
 SEED = 20261205
 TOPIC_SIZE = 30
@@ -260,7 +262,10 @@ def build_units():
             mock_forms[q['concept']].add(q['form'])
         units.append((f'AI.M{m}', no_adjacent(qs, rng) + essays))
     # 실전 모의고사(중상): 위 단원을 다 만든 뒤 따로 만든다 → 위 단원의 문제는 그대로
-    units += Hard(ITEMS, BY_ID, variants, explanation, pool, vkey).build(no_adjacent)
+    hard = Hard(ITEMS, BY_ID, variants, explanation, pool, vkey)
+    units += hard.build(no_adjacent)
+    # 최종 점검 모의고사: 실전 모의고사에서 정답으로 쓴 문장은 다시 정답으로 쓰지 않는다
+    units += Final(hard, ITEMS, BY_ID, pool, vkey, explanation).build(no_adjacent)
     return units, pool
 
 
@@ -288,7 +293,7 @@ def finalize(units):
         slots = []
         fin = []
         for v in qs:
-            q = {k: v[k] for k in v if k not in ('form', 'correct', 'wrong', 'fixed')}
+            q = {k: v[k] for k in v if k not in ('form', 'correct', 'wrong', 'fixed', '_items')}
             if q.get('code') and q.get('lang') != 'text':
                 q['code'] = wrap_code(q['code'])
             if v['type'] in ('mcq', 'predict'):
@@ -306,6 +311,7 @@ def finalize(units):
                 q['answer'] = choices.index(v['correct'])
             q['id'] = qid(q)
             q['_form'] = v['form']
+            q['_items'] = set(v.get('_items') or []) | {v['concept']}
             fin.append(q)
         out.append((uid, fin))
     return out
@@ -360,6 +366,12 @@ def unit_meta(uid):
         return f'실전 모의고사 {n} (중상)', '🔥', [{'title': f'실전 모의고사 {n} (중상)', 'blocks': [
             {'type': 'p', 'text': '전 범위 30문제, 난이도 중상: 옳지 않은 것·옳은 것 고르기, ㄱ·ㄴ·ㄷ 모두 고르기, 코드 분석, 상황 적용, 순서 추론, 게이트 조합, 서술형 3개.'},
             {'type': 'tip', 'text': '보기를 하나씩 참/거짓으로 판단한 뒤 고르세요. 헷갈리는 짝끼리 섞여 있어요. 서술형은 지문의 조건(예시·용어)을 지켜 쓰고, 모범답안과 키워드로 스스로 채점해요.'}]}]
+    if tail.startswith('F'):
+        n = tail[1:]
+        return f'최종 점검 모의고사 {n} (전 범위)', '✅', [{'title': f'최종 점검 모의고사 {n} (전 범위)', 'blocks': [
+            {'type': 'p', 'text': '시험 직전 마지막 점검: 한 회에 정리본의 77개 항목을 빠짐없이 다 물어봐요. 보기 속 문장까지 합치면 모든 항목이 한 번 이상 나와요.'},
+            {'type': 'p', 'text': '용어·설명·빈칸 문제와 옳지 않은 것·옳은 것·ㄱㄴㄷ 고르기, 코드 분석, 게이트, 순서, 상황 적용, 서술형 3개가 섞여 있어요.'},
+            {'type': 'tip', 'text': '틀린 문제는 오답노트에 모여요. 세 회를 다 풀고 오답노트만 한 번 더 보면 전 범위 점검 끝!'}]}]
     return f'기말 모의고사 {tail[1:]}', '📝', [{'title': f'기말 모의고사 {tail[1:]}', 'blocks': [
         {'type': 'p', 'text': '전 범위 30문제: 서술형 3개(회귀와 분류의 구분, 명시적 프로그래밍과 머신러닝 차이, 강화학습)와 코드 문제를 포함해요.'},
         {'type': 'tip', 'text': '서술형은 다 쓴 뒤 모범답안과 키워드를 보고 스스로 채점해요.'}]}]
@@ -368,7 +380,7 @@ def unit_meta(uid):
 def write_units(final):
     for uid, qs in final:
         title, emoji, notes = unit_meta(uid)
-        data = {'title': title, 'emoji': emoji, 'notes': notes, 'questions': [{k: v for k, v in q.items() if k != '_form'} for q in qs]}
+        data = {'title': title, 'emoji': emoji, 'notes': notes, 'questions': [{k: v for k, v in q.items() if not k.startswith('_')} for q in qs]}
         fname = 'ch' + uid.replace('.', '-', 1) + '.js'
         with open(os.path.join(OUT, fname), 'w', encoding='utf-8', newline='\n') as fp:
             fp.write('// 자동 생성: tools/ai_gen/build.py — 직접 고치지 말고 tools/ai_gen/items.py를 고친 뒤 다시 빌드하세요.\n')
@@ -468,15 +480,19 @@ def check(final, pool):
     # 6) 단원 크기
     for uid, qs in final:
         n = len(qs)
-        lim = (20, 30) if uid.split('.')[1].isdigit() else (REVIEW_SIZE, REVIEW_SIZE) if 'R' in uid else (MOCK_SIZE, MOCK_SIZE)
+        lim = (20, 30) if uid.split('.')[1].isdigit() else (REVIEW_SIZE, REVIEW_SIZE) if 'R' in uid else (35, 45) if 'F' in uid else (MOCK_SIZE, MOCK_SIZE)
         if not lim[0] <= n <= lim[1]:
             errs.append(f'{uid} 문제 수 {n} (기대 {lim[0]}~{lim[1]})')
         kind = uid.split('.')[1][0]
-        if kind in 'MH':
+        if kind == 'F':
+            missing = {it['id'] for it in ITEMS} - set().union(*(q['_items'] for q in qs))
+            if missing:
+                errs.append(f'{uid} 한 번도 안 나온 항목 {sorted(missing)}')
+        if kind in 'MHF':
             if sum(1 for q in qs if q['type'] == 'essay') != 3:
                 errs.append(f'{uid} 서술형이 3개가 아님')
             shown = sum(1 for q in qs if q['_form'] in ('code', 'codeblock', 'codefill'))
-            if shown < (3 if kind == 'H' else 1) or sum(BY_ID[q['concept']]['topic'] == 8 for q in qs) < 3:
+            if shown < {'H': 3, 'F': 2}.get(kind, 1) or sum(BY_ID[q['concept']]['topic'] == 8 for q in qs) < 3:
                 errs.append(f'{uid} 코드 문제 부족 (코드를 보여 주는 문제, 코드 항목 3개 이상)')
             missing = set(TOPICS) - {BY_ID[q['concept']]['topic'] for q in qs}
             if missing:

@@ -130,6 +130,7 @@ class Hard:
         self.item_use = Counter()  # 항목이 문제의 중심(concept)이 된 횟수
         self.keys = set()          # 정답 문장(한 번만)
         self.steps_used = set()
+        self.apply_used = []
 
     # ------------------------------------------------------------ 문장 고르기
     @staticmethod
@@ -209,11 +210,14 @@ class Hard:
                 'wrong': [label(s) for s in subsets[:3]], 'concept': concept, 'explanation': expl}
 
     # ------------------------------------------------------------ 코드
-    def code_sets(self, m):
-        rng = random.Random(HARD_SEED + m)
-        F, K, S = [16, 32, 64, 32, 64][m - 1], [3, 5, 3, 5, 3][m - 1], [1, 2, 2, 1, 2][m - 1]
-        N, B, E = [10, 3, 4, 5, 10][m - 1], [32, 64, 16, 128, 32][m - 1], [10, 20, 5, 30, 15][m - 1]
-        C, B2, E2 = [250, 128, 64, 100, 200][m - 1], [64, 32, 128, 16, 64][m - 1], [20, 10, 50, 25, 40][m - 1]
+    def code_sets(self, m, vals=None, seed=HARD_SEED):
+        rng = random.Random(seed + m)
+        if vals:  # 최종 점검 모의고사: 숫자를 따로 준다
+            F, K, S, N, B, E, C, B2, E2 = vals
+        else:
+            F, K, S = [16, 32, 64, 32, 64][m - 1], [3, 5, 3, 5, 3][m - 1], [1, 2, 2, 1, 2][m - 1]
+            N, B, E = [10, 3, 4, 5, 10][m - 1], [32, 64, 16, 128, 32][m - 1], [10, 20, 5, 30, 15][m - 1]
+            C, B2, E2 = [250, 128, 64, 100, 200][m - 1], [64, 32, 128, 16, 64][m - 1], [20, 10, 50, 25, 40][m - 1]
         cnn = (f"model = Sequential()\nmodel.add(Conv2D(filters={F}, kernel_size=({K}, {K}), strides={S}, activation='relu'))\n"
                f"model.add(MaxPooling2D(pool_size=(2, 2)))\nmodel.add(Dense({N}, activation='softmax'))\n"
                f"model.compile(optimizer='adam', loss='mean_squared_error')\nmodel.fit(x_train, y_train, batch_size={B}, epochs={E})")
@@ -345,12 +349,14 @@ class Hard:
     def step(self, bank):
         iid, prompt, correct, wrong = bank.pop()
         self.item_use[iid] += 1
+        self.steps_used.add(prompt)
         return {'form': 'step', 'type': 'mcq', 'prompt': prompt, 'correct': correct, 'wrong': wrong, 'concept': iid,
                 'explanation': self.explanation(self.BY_ID[iid])}
 
     def apply(self, sc):
         iid, prompt, correct, wrong, why = sc
         self.item_use[iid] += 1
+        self.apply_used.append(sc)
         return {'form': 'apply', 'type': 'mcq', 'prompt': prompt, 'correct': correct, 'wrong': wrong, 'concept': iid,
                 'explanation': self.explanation(self.BY_ID[iid], why)}
 

@@ -33,6 +33,7 @@ function aiUnits() {
     ...[[1, 2], [3, 4], [5, 6], [7, 8]].map(([a, b], k) => ({ id: `AI.R${k + 1}`, title: `섞어서 복습 ${k + 1} (${a}·${b})`, status: 'ready' })),
     ...[1, 2, 3].map((k) => ({ id: `AI.M${k}`, title: `기말 모의고사 ${k}`, status: 'ready' })),
     ...[1, 2, 3, 4, 5].map((k) => ({ id: `AI.H${k}`, title: `실전 모의고사 ${k} (중상)`, status: 'ready' })),
+    ...[1, 2, 3].map((k) => ({ id: `AI.F${k}`, title: `최종 점검 모의고사 ${k} (전 범위)`, status: 'ready' })),
   ];
 }
 
